@@ -99,6 +99,37 @@ def test_frontend_setup_uses_factory_for_color_and_rules(monkeypatch):
     assert app.paused
 
 
+def test_frontend_displays_selected_agents_and_human(monkeypatch):
+    monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
+    pygame.init()
+    try:
+        app = PygameFrontend()
+        screen = pygame.display.set_mode((1120, 780))
+        fonts = tuple(pygame.font.Font(None, size) for size in (34, 20, 15))
+        labels = []
+        monkeypatch.setattr(app, "_label", lambda surface, font, text, pos, color=None: labels.append(str(text)))
+        monkeypatch.setattr("ui.pygame_frontend.create_player", lambda *args, **kwargs: object())
+
+        app.mode = "ai-vs-ai"
+        app.agent_indices[BLACK] = AGENT_CHOICES.index("az_v0")
+        app.agent_indices[WHITE] = AGENT_CHOICES.index("mcts-pure")
+        app._start_game()
+        app._draw_game(screen, fonts)
+        assert "BLACK   az_v0" in labels
+        assert "WHITE   mcts-pure" in labels
+
+        labels.clear()
+        app.mode = "human-vs-ai"
+        app.human_color = WHITE
+        app.agent_indices[BLACK] = AGENT_CHOICES.index("heuristic")
+        app._start_game()
+        app._draw_game(screen, fonts)
+        assert "BLACK   heuristic" in labels
+        assert "WHITE   Human" in labels
+    finally:
+        pygame.quit()
+
+
 def test_frontend_discovers_valid_checkpoint_pointers():
     app = PygameFrontend()
     assert app.checkpoint_options
