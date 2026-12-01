@@ -1,55 +1,120 @@
-# 📚 Bài tập nhóm môn Trí Tuệ Nhân Tạo Nâng Cao
+# Trí tuệ nhân tạo nâng cao — Advanced AI
 
-> **Giảng viên hướng dẫn: Đỗ Như Tài**
->
-> **Lớp: DNT1241**
+**Bài tập thực hành và đồ án cuối kỳ | Trường Đại học Sài Gòn (SGU)**
 
-## 👥 Thành viên nhóm
+![SGU](https://img.shields.io/badge/University-SGU-blue)
+![Python](https://img.shields.io/badge/Python-3.10%20%7C%203.12-3776AB?logo=python&logoColor=white)
+![Jupyter](https://img.shields.io/badge/Jupyter-Notebook-F37626?logo=jupyter&logoColor=white)
+![PyTorch](https://img.shields.io/badge/PyTorch-Deep%20Learning-EE4C2C?logo=pytorch&logoColor=white)
+![C++](https://img.shields.io/badge/C%2B%2B-Optimization-00599C?logo=cplusplus)
+
+Repository tổng hợp bài tập nhóm của học phần **Trí tuệ nhân tạo nâng cao**, từ tác tử thông minh, tìm kiếm, tối ưu và bài toán ràng buộc đến tìm kiếm đối kháng và học tăng cường tự chơi.
+
+## Thông tin học phần
+
+| Thông tin | Nội dung |
+| --- | --- |
+| Trường | Đại học Sài Gòn (SGU) |
+| Khoa | Công nghệ thông tin |
+| Học phần | Trí tuệ nhân tạo nâng cao |
+| Lớp | DNT1241 |
+| Giảng viên hướng dẫn | Đỗ Như Tài |
+
+### Thành viên nhóm
 
 | STT | Họ và tên | MSSV |
-|:---:|:----------|:----:|
+| :---: | --- | --- |
 | 1 | Nguyễn Hoàng Huy | 3124720028 |
 | 2 | Mai Thu Hường | 3124720031 |
 | 3 | Mai Phúc Khang | 3124720032 |
 
-## 📂 Nội dung repo
+## Đồ án nổi bật — Gomoku AlphaZero 11×11
 
-| Thư mục | Nội dung | Notebook chính |
-|---|---|---|
-| `lab01 - Agent` | Tác tử phản xạ, Gridhunt, Lunar Lander | `robot_vacuum.ipynb`, `gridhunt_mini_assignment.ipynb`, `lunar_lander.ipynb` |
-| `lab02 - Searching` | BFS, DFS, A* trên mê cung | `01_trees.ipynb`, `04_Maze_BFS_vs_A_Star.ipynb`, `Ex1_Maze.ipynb` |
-| `lab03 - local search` | Hill Climbing, Simulated Annealing, N-Queens, TSP | `Maze_Example_LocalSearch.ipynb`, `n_queens.ipynb`, `traveling_salesman_problem.ipynb` |
-| `lab04 - csp` | CSP, backtracking, tô màu đồ thị | `CSP_graph_coloring_example.ipynb`, `n_queens.ipynb` |
-| `AlphaZero_Gomoku` | Đồ án cuối môn: Gomoku 11x11 tự học bằng AlphaZero | `AlphaZero_Gomoku/README.md` |
+[![Gomoku gameplay](AlphaZero_Gomoku/report/gomoku_gameplay.png)](AlphaZero_Gomoku/)
 
-Mỗi lab có `README.md` riêng liệt kê bài tập. `lab01/README.md` ghi nguồn tài liệu gốc: Michael Hahsler, giấy phép CC BY-SA 4.0.
+Đồ án xây dựng AI chơi Gomoku bằng AlphaZero, kết hợp ResNet, Monte Carlo Tree Search và self-play; hỗ trợ hai bộ luật Normal/Renju, giao diện Pygame, các tác tử cổ điển, native backend C++ và hệ thống đánh giá tournament.
 
-## Môi trường Python dùng chung
+| **75.000** | **2.400** | **2,54×** | **1.500** |
+| :---: | :---: | :---: | :---: |
+| Bản ghi Normal qua nhiều run | Ván T35 chạy lại | Speedup C++ trong benchmark 8 ván | Ván fine-tuning Renju |
 
-Các lab dùng Python 3.12 và một `.venv` ở thư mục gốc. Tạo môi trường, cài dependency một lần:
+Trong lần chạy lại T35, AZ v0 đạt 50/100 trận thắng trước Heuristic và 98/100 trước MCTS Pure ở Normal fixed budget. Đây là kết quả trong protocol đã ghi, không chứng minh sức chơi vượt trội tổng quát. 75.000 là số game records trong snapshot SQLite qua nhiều run, không phải lineage checkpoint liên tục đã được xác minh.
+
+**[Xem đồ án và hướng dẫn chơi →](AlphaZero_Gomoku/README.md)**
+
+| Tài nguyên | Liên kết |
+| --- | --- |
+| Báo cáo cuối kỳ | [PDF](AlphaZero_Gomoku/report/bao_cao_final_20261124.pdf) · [Markdown](AlphaZero_Gomoku/report/report.md) |
+| Đặc tả kỹ thuật | [SPEC.md](AlphaZero_Gomoku/SPEC.md) |
+| Kết quả thực nghiệm | [experiment_results.csv](AlphaZero_Gomoku/experiment_results.csv) |
+| Chi tiết công việc | [working_details.csv](AlphaZero_Gomoku/working_details.csv) |
+| Phân tích | [3 notebook](AlphaZero_Gomoku/notebooks/) |
+| Đánh giá T35 | [Báo cáo chạy lại](AlphaZero_Gomoku/docs/t35-rerun-20261124.md) |
+
+## Danh mục bài thực hành
+
+| Lab | Chủ đề | Nội dung | Notebook tiêu biểu |
+| :---: | --- | --- | --- |
+| 01 | [Agent](lab01%20-%20Agent/) | Tác tử phản xạ, Robot Vacuum, Gridhunt, Lunar Lander | [Notebook 1](lab01%20-%20Agent/robot_vacuum.ipynb) · [Notebook 2](lab01%20-%20Agent/gridhunt_mini_assignment.ipynb) · [Notebook 3](lab01%20-%20Agent/lunar_lander.ipynb) |
+| 02 | [Searching](lab02%20-%20Searching/) | BFS, DFS, A*, heuristic và tìm đường mê cung | [Notebook 1](lab02%20-%20Searching/01_trees.ipynb) · [Notebook 2](lab02%20-%20Searching/04_Maze_BFS_vs_A_Star.ipynb) · [Notebook 3](lab02%20-%20Searching/Ex1_Maze.ipynb) |
+| 03 | [Local Search](lab03%20-%20local%20search/) | Hill Climbing, Simulated Annealing, N-Queens, TSP | [Notebook 1](lab03%20-%20local%20search/Maze_Example_LocalSearch.ipynb) · [Notebook 2](lab03%20-%20local%20search/n_queens.ipynb) · [Notebook 3](lab03%20-%20local%20search/traveling_salesman_problem.ipynb) |
+| 04 | [CSP](lab04%20-%20csp/) | Constraint Satisfaction, Backtracking, tô màu đồ thị | [Notebook 1](lab04%20-%20csp/CSP_graph_coloring_example.ipynb) · [Notebook 2](lab04%20-%20csp/n_queens.ipynb) |
+| 05 | [Game AI](lab05%20-%20game/) | Minimax, Alpha-Beta, Monte Carlo, UCB1, Connect 4 và Dots and Boxes | [Notebook 1](lab05%20-%20game/tictactoe_alpha_beta_tree_search.ipynb) · [Notebook 2](lab05%20-%20game/assignment_connect4.ipynb) · [Notebook 3](lab05%20-%20game/assignment_dots_and_boxes.ipynb) |
+
+Mỗi thư mục lab có README riêng với danh sách bài tập và ví dụ. Lab 05 là bước nối từ thuật toán tìm kiếm đối kháng đến đồ án Game AI.
+
+## Cấu trúc repository
+
+```text
+SGU-TriTueNhanTaoNangCao/
+├── lab01 - Agent/
+├── lab02 - Searching/
+├── lab03 - local search/
+├── lab04 - csp/
+├── lab05 - game/
+├── AlphaZero_Gomoku/
+├── requirements.txt
+└── README.md
+```
+
+## Cài đặt và sử dụng
+
+### Bài thực hành — Python 3.12
+
+Clone repository và tạo môi trường ảo (Windows PowerShell):
 
 ```powershell
+git clone https://github.com/Huyyy23/SGU-TriTueNhanTaoNangCao.git
+cd SGU-TriTueNhanTaoNangCao
 py -3.12 -m venv .venv
-.venv\Scripts\python -m pip install -r requirements.txt
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+cd "lab02 - Searching"
+..\.venv\Scripts\jupyter-lab.exe
 ```
 
-Trong PyCharm, chọn interpreter `.venv\Scripts\python.exe` tại thư mục repo. Mở JupyterLab từ thư mục lab tương ứng để giữ đúng đường dẫn dữ liệu:
+Linux/macOS: dùng `python3.12 -m venv .venv`, `.venv/bin/python -m pip install -r requirements.txt` ở root; sau khi vào lab, chạy `../.venv/bin/jupyter-lab`.
+
+Trong PyCharm hoặc VS Code, chọn interpreter của môi trường ảo. Mở notebook từ thư mục lab tương ứng để giữ đường dẫn dữ liệu đúng.
+
+### Đồ án Gomoku — Python 3.10
+
+Các thí nghiệm sử dụng Python 3.10.6. Để không làm thay đổi môi trường lab, dùng môi trường riêng. Từ thư mục gốc trên Windows:
 
 ```powershell
-cd "lab02 - Searching"
-..\.venv\Scripts\jupyter-lab
+py -3.10 -m venv .venv-gomoku
+.venv-gomoku\Scripts\python.exe -m pip install -r AlphaZero_Gomoku\requirements.txt
+cd AlphaZero_Gomoku
+..\.venv-gomoku\Scripts\python.exe -m ui.pygame_app --mode human-vs-ai --human-color black --agent az --ruleset normal
 ```
 
-Đồ án Gomoku có hướng dẫn cài đặt và chơi riêng tại [`AlphaZero_Gomoku/README.md`](AlphaZero_Gomoku/README.md). Các thí nghiệm Gomoku đã dùng Python 3.10.6; có thể tạo môi trường 3.10 riêng để không thay đổi môi trường Python 3.12 của các lab.
+Có weights chơi Normal và Renju trong Git; không cần huấn luyện lại để chơi. GPU và backend C++ là tùy chọn. Xem [README đồ án](AlphaZero_Gomoku/README.md) để biết CLI, tournament, kiểm thử và hướng dẫn native build. SQLite, log và checkpoint huấn luyện đầy đủ được lưu cục bộ, không phải tất cả đều có trong bản clone.
 
-## Đồ án Gomoku AlphaZero
+## Nguồn tài liệu và ghi công
 
-Đồ án xây dựng Gomoku 11×11 với luật Normal và Renju, giao diện Pygame, các tác tử tìm kiếm cổ điển và AlphaZero học từ self-play.
+Các notebook thực hành tham khảo [Introduction to Artificial Intelligence — Michael Hahsler](https://github.com/mhahsler/Introduction_to_Artificial_Intelligence). README Lab 01 ghi nhận nguồn © 2025–2026 Michael Hahsler và giấy phép [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) của tài liệu gốc. Điều khoản đó không mặc nhiên là giấy phép cho mọi phần do nhóm phát triển.
 
-- [Báo cáo đồ án](AlphaZero_Gomoku/report/report.md) và [đặc tả kỹ thuật](AlphaZero_Gomoku/SPEC.md).
-- [Kết quả thực nghiệm](AlphaZero_Gomoku/experiment_results.csv): bảng tóm tắt dùng trong báo cáo.
-- [Chi tiết thực nghiệm](AlphaZero_Gomoku/working_details.csv): số liệu theo run, nguồn và cảnh báo bản sao. Hai bảng dùng UTF-8 BOM; tỷ lệ được ghi theo thang 0–100%.
+Đồ án AlphaZero tham khảo Silver et al., [A general reinforcement learning algorithm that masters chess, shogi, and Go through self-play](https://doi.org/10.1126/science.aar6404), Science (2018).
 
-Trong lần chạy lại T35 Renju với ngân sách cố định, Heuristic và AZ Renju đồng hạng 83,33% điểm, mỗi tác tử đạt 250/300 điểm trong pool. Đây là kết quả của giao thức đó, không phải thứ hạng chung cho mọi điều kiện.
+---
 
-Các SQLite, log và checkpoint huấn luyện được lưu cục bộ, không có trong Git clone. Các báo cáo trong repository giữ kết quả và mô tả nguồn; một số thí nghiệm lịch sử không còn SQLite để kiểm tra từng ván. Không cộng các bản sao hoặc các nhánh huấn luyện độc lập.
+Repository phục vụ học tập và nghiên cứu tại Trường Đại học Sài Gòn.
