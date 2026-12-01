@@ -1,4 +1,123 @@
-# Gomoku 11×11 với AlphaZero
+# Gomoku 11×11 — AlphaZero Game AI
+
+**Hệ thống AI chơi cờ Gomoku bằng học tăng cường tự chơi, Monte Carlo Tree Search và mạng nơ-ron sâu.**
+
+![Python](https://img.shields.io/badge/Python-3.10-3776AB?logo=python&logoColor=white)
+![PyTorch](https://img.shields.io/badge/PyTorch-AlphaZero-EE4C2C?logo=pytorch&logoColor=white)
+![C++](https://img.shields.io/badge/C%2B%2B-Native%20Backend-00599C?logo=cplusplus)
+![Pygame](https://img.shields.io/badge/Pygame-GUI-green)
+![SQLite](https://img.shields.io/badge/SQLite-Experiment%20Logging-003B57?logo=sqlite)
+
+Đồ án cuối kỳ học phần **Trí tuệ nhân tạo nâng cao** — Khoa Công nghệ thông tin, Trường Đại học Sài Gòn (SGU).
+
+Dự án triển khai AlphaZero trên bàn cờ 11×11, hỗ trợ hai bộ luật Normal và Renju, so sánh với các thuật toán tìm kiếm cổ điển, tối ưu hiệu năng bằng C++ và xây dựng hệ thống đánh giá có thể truy vết kết quả. Người dùng có thể chơi trực tiếp với AI bằng checkpoint có sẵn mà không cần huấn luyện lại.
+
+| **75.000** | **2.400** | **2,54×** | **1.500** |
+| :---: | :---: | :---: | :---: |
+| Game records Normal trong snapshot SQLite | Ván tournament T35 chạy lại | Speedup self-play C++/Python trong benchmark 8 ván | Ván fine-tuning Renju |
+
+> 75.000 là số bản ghi qua nhiều run trong một snapshot database, không phải số ván thuộc một lineage checkpoint đã xác minh. T35 ban đầu và lần chạy lại mỗi đợt gồm 2.400 ván.
+
+[Chơi ngay / Cài đặt](#cài-đặt) · [Kết quả thực nghiệm](#kết-quả-thực-nghiệm) · [Báo cáo PDF](report/bao_cao_final_20261124.pdf) · [Dữ liệu CSV](experiment_results.csv) · [Notebooks](notebooks/)
+
+## Tính năng
+
+- Bàn cờ 11×11, luật Normal và Renju (kiểm tra nước cấm của Đen).
+- Human vs AI và AI vs AI bằng Pygame hoặc CLI.
+- Các tác tử Random, Heuristic, Alpha-Beta, MCTS Pure và AlphaZero.
+- AlphaZero v0 và các biến thể có tactical/threat guidance.
+- Self-play, replay buffer, data augmentation theo tám phép đối xứng, checkpoint và resume.
+- Backend Python và C++ tùy chọn; multiprocessing và batched inference.
+- Tournament cân bằng màu, ngân sách mô phỏng hoặc thời gian, log SQLite và đánh giá W/D/L, score, Elo pairwise.
+
+## Kiến trúc hệ thống
+
+```mermaid
+flowchart TD
+    A[Board 11x11 / Normal / Renju] --> B[4 planes: board features]
+    B --> C[ResNet 6 blocks x 64 filters]
+    C --> D[Policy: 121 actions]
+    C --> E[Value: -1 to 1]
+    D --> F[MCTS / PUCT]
+    E --> F
+    A --> F
+    F --> G[Self-play games]
+    G --> H[Replay buffer: state, policy, outcome]
+    H --> I[Training / Adam]
+    I --> C
+    I --> J[Checkpoint / Arena]
+    J --> K[GUI / CLI / Tournament]
+    G --> L[SQLite experiment logs]
+    K --> L
+```
+
+| Thành phần AlphaZero | Thiết kế |
+| --- | --- |
+| Input | Tensor 4×11×11: quân mình, quân đối thủ, mask nước cấm, màu hiện tại |
+| Backbone | ResNet 6 residual blocks × 64 filters |
+| Policy head | 121 logits, mask nước hợp lệ khi tìm kiếm |
+| Value head | Scalar tanh trong [-1, 1] |
+| Search | MCTS với PUCT; mặc định 200 simulations/nước |
+| Learning | Policy cross-entropy + value MSE, Adam, self-play targets |
+| Data augmentation | 8 phép quay/phản chiếu đồng bộ state và policy |
+
+Tách riêng Board/Rules, model, search và agent giúp kiểm thử tính đúng đắn của luật và thay thế backend mà không cần thiết kế lại toàn bộ hệ thống.
+
+## Kết quả thực nghiệm
+
+### Tournament T35 — chạy lại ngày 24/11/2026
+
+| Nhóm | Số ván | Tác tử dẫn đầu T35 cũ | Tác tử dẫn đầu lần chạy lại |
+| --- | ---: | --- | --- |
+| Normal, fixed budget | 1.500 | Heuristic (100%) | AZ v1 threat (81,4%) |
+| Renju, fixed budget | 600 | Heuristic (100%) | Heuristic (83,3%) |
+| Normal, 1 giây/nước | 300 | AZ v1 threat (93,5%) | AZ v1 threat (77,8%) |
+
+Mỗi cặp có 100 ván, 50 ván mỗi màu. Lần chạy lại ghi nhận **0 nước bất hợp lệ** trong cả ba nhóm.
+
+| Cặp đấu (góc nhìn AZ) | T35 cũ W/D/L | Chạy lại W/D/L |
+| --- | ---: | ---: |
+| Normal AZ v0 vs Heuristic | 0/0/100 | 50/0/50 |
+| Normal AZ v0 vs MCTS Pure | 1/0/99 | 98/0/2 |
+| Normal AZ v1 threat vs AlphaBeta | 100/0/0 | 100/0/0 |
+| Renju AZ vs Heuristic | 0/0/100 | 50/0/50 |
+
+Nguồn: [T35 rerun](docs/t35-rerun-20261124.md). Score tính theo (W + 0,5D)/N; khác win rate khi có hòa. Các pool luật và ngân sách được giữ riêng. Checkpoint/backend giữa hai đợt có thay đổi; không quy kết toàn bộ chênh lệch cho riêng training. Bàn trống và tác tử tất định có thể tạo các quỹ đạo lặp; kết quả chưa chứng minh AlphaZero vượt Heuristic một cách tổng quát.
+
+### Huấn luyện và tối ưu
+
+| Hạng mục | Kết quả ghi nhận |
+| --- | --- |
+| Normal 1.000 ván | 20 vòng, 4.000 bước tối ưu; tổng training loss 5,1937 → 4,09124 |
+| Normal các continuation | Các mốc checkpoint 25k/40k/50k/60k; không cộng các nhánh chồng lấp |
+| Normal SQLite | 75.000 game records, 1.500 metric rows qua nhiều run |
+| Fine-tuning Renju | 1.500 ván, 30 vòng, 6.000 bước tối ưu |
+| Native MCTS self-play | Speedup 2,54× trong benchmark 8 ván trên RTX 4060 Laptop |
+| Native optimization | Giảm overhead ngoài inference 5,75× trong cùng benchmark |
+
+Loss giảm không đồng nghĩa sức chơi tăng. C++ tăng throughput nhưng chưa xác lập tương đương trên mọi quỹ đạo ngẫu nhiên. Chi tiết: [benchmark C++](docs/cpp-real-world-benchmark.md), [kiểm toán checkpoint](docs/az-80k-checkpoint-forensics.md), [báo cáo](report/report.md).
+
+## Cấu trúc và tài liệu
+
+| Thành phần | Vai trò |
+| --- | --- |
+| `gomoku/` | Board, luật chơi, biểu diễn trạng thái |
+| `az/` | Neural network, MCTS, self-play, replay và trainer |
+| `players/` | Các tác tử và agent factory |
+| `ui/` | Giao diện Pygame |
+| `scripts/` | CLI chơi, train, build native, tournament |
+| `configs/` | Cấu hình Normal/Renju |
+| `models/`, `checkpoints/` | Weights và định danh mô hình |
+| `tests/` | Kiểm thử |
+| [`notebooks/`](notebooks/) | Phân tích training, tournament, tối ưu |
+| [`experiment_results.csv`](experiment_results.csv) | Kết quả và nguồn thực nghiệm |
+| [`working_details.csv`](working_details.csv) | Chi tiết công việc |
+| [`report/`](report/) | Báo cáo cuối kỳ |
+| [`docs/`](docs/) | Hướng dẫn và bằng chứng kỹ thuật |
+
+## Hướng dẫn sử dụng
+
+Phần dưới giữ lại các lệnh cài đặt, chơi và kiểm thử từ README hiện có để giảng viên có thể clone và sử dụng dự án.
 
 ## Clone repository
 
@@ -151,3 +270,19 @@ Trên macOS/Linux dùng `$PYTHON` thay cho `& $python`. Chọn kernel của môi
 - [Báo cáo đồ án](docs/report.md) mô tả thuật toán, kết quả và nguồn checkpoint.
 - [Hướng dẫn tournament](docs/tournament_guide.md) mô tả ngân sách, lưu log và tiếp tục tournament.
 
+
+## Giới hạn và hướng phát triển
+
+- Cải thiện phòng thủ và sức chơi Renju, đồng thời giảm chi phí kiểm tra nước cấm.
+- Đánh giá đa dạng opening/seed trên cùng protocol và checkpoint được định danh.
+- Mở rộng kiểm thử parity Python/C++ và tối ưu batching inference.
+- Bảo toàn provenance của game, replay và checkpoint để hỗ trợ tái lập dài hạn.
+
+## Tài liệu tham khảo
+
+- Silver et al., [A general reinforcement learning algorithm that masters chess, shogi, and Go through self-play](https://doi.org/10.1126/science.aar6404), Science (2018).
+- [PyTorch](https://pytorch.org/) · [Pygame](https://www.pygame.org/) · [pybind11](https://pybind11.readthedocs.io/).
+
+---
+
+Đồ án nhóm phục vụ học tập và nghiên cứu tại SGU.
