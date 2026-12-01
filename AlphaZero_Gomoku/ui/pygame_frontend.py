@@ -450,8 +450,8 @@ class PygameFrontend:
         else:
             status, color = f"{'Black' if self.board.current_player == BLACK else 'White'} to move", TEXT
         self._label(screen, body, status, (686, 114), color)
-        self._label(screen, small, f"BLACK   {getattr(self.players[BLACK], 'name', 'Human') if self.players[BLACK] else 'Human'}", (686, 154), MUTED)
-        self._label(screen, small, f"WHITE   {getattr(self.players[WHITE], 'name', 'Human') if self.players[WHITE] else 'Human'}", (686, 178), MUTED)
+        self._label(screen, small, f"BLACK   {AGENT_CHOICES[self.agent_indices[BLACK]] if self.players[BLACK] is not None else 'Human'}", (686, 154), MUTED)
+        self._label(screen, small, f"WHITE   {AGENT_CHOICES[self.agent_indices[WHITE]] if self.players[WHITE] is not None else 'Human'}", (686, 178), MUTED)
         self._label(screen, small, f"Move time: {self.last_duration:.3f}s" if self.last_duration is not None else "Move time: —", (686, 212), TEXT)
         sims, calls = self.last_search
         self._label(screen, small, f"MCTS simulations: {sims if sims is not None else '—'}   NN calls: {calls if calls is not None else '—'}", (686, 238), MUTED)
