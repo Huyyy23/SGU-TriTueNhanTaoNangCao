@@ -43,26 +43,47 @@ class HeuristicPlayer(Player):
 
         player = board.current_player
         opponent = WHITE if player == BLACK else BLACK
-        candidates = []
+        fallback = getattr(self, "_gui_fallback", divmod(legal[0], SIZE))
+        best_move = fallback[0] * SIZE + fallback[1]
+        best_key = None
         for move in legal:
+            stop = getattr(self, "_gui_stop", None)
+            if stop is not None and stop():
+                break
             r, c = divmod(move, SIZE)
             own_score = self._pattern_score(board, move, player)
             board.play(r, c)
-            wins = self.rules.is_win(board)
-            board.undo()
+            try:
+                wins = self.rules.is_win(board)
+            finally:
+                board.undo()
             if wins:
+                publish = getattr(self, "_gui_publish", None)
+                if publish is not None:
+                    publish((r, c))
                 return r, c
 
             board.current_player = opponent
-            opponent_legal = self.rules.legal_moves(board)
-            if move in opponent_legal:
-                board.play(r, c)
-                opponent_wins = self.rules.is_win(board)
-                board.undo()
-            board.current_player = player
-            opponent_score = self._pattern_score(board, move, opponent) if move in opponent_legal else 0
+            try:
+                opponent_legal = self.rules.legal_moves(board)
+                opponent_wins = False
+                if move in opponent_legal:
+                    board.play(r, c)
+                    try:
+                        opponent_wins = self.rules.is_win(board)
+                    finally:
+                        board.undo()
+                opponent_score = self._pattern_score(board, move, opponent) if move in opponent_legal else 0
+            finally:
+                board.current_player = player
 
             priority = 4 if opponent_wins else 3 if own_score >= _PATTERN_VALUE["open_four"] else 2 if opponent_score >= _PATTERN_VALUE["open_four"] else 1 if own_score >= _PATTERN_VALUE["open_three"] else 0
-            candidates.append((priority, self._position_score(move), -move, move))
+            key = priority, self._position_score(move), -move
+            if best_key is None or key > best_key:
+                best_key = key
+                best_move = move
+                publish = getattr(self, "_gui_publish", None)
+                if publish is not None:
+                    publish(divmod(move, SIZE))
 
-        return divmod(max(candidates)[-1], SIZE)
+        return divmod(best_move, SIZE)

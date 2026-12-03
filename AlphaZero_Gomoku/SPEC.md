@@ -191,6 +191,8 @@ trên legal moves; defaults training `alpha=0.15`, `epsilon=0.25`. Priors bị m
 
 **Ngân sách cố định:** Hợp đồng AZ MCTS cố định `n_simulations=200` cho self-play/training, diagnostics, ablation và evaluation; không điều chỉnh, sweep hoặc ablate số simulations. Mỗi lần MCTS thực sự được gọi dùng ngân sách 200. Tactical/threat override có thể chọn nước trước khi gọi MCTS; ghi rõ override và `simulations_run=0`, không coi đó là một budget khác. Budget rollout của MCTS Pure là cấu hình riêng.
 
+**GUI:** Lượt tác tử dùng deadline hợp tác một giây theo đồng hồ monotonic. AlphaZero chạy tối đa 200 simulations trong GUI; có thể dừng sớm. GUI chọn tiến độ tốt nhất đã công bố hoặc nước hợp lệ ngẫu nhiên đã chuẩn bị, bỏ kết quả muộn và yêu cầu worker dừng khi hết hạn hoặc reset. Python threads, lời gọi luật và CUDA không thể bị ngắt cưỡng bức; việc chuẩn bị nước hợp lệ hoặc một lời gọi đang chạy có thể làm vượt deadline. Không chạy worker mới cho đến khi worker cũ kết thúc. Training, self-play và evaluation giữ hợp đồng 200 simulations ở trên.
+
 ### 7.2 Pseudocode tương ứng
 
 ```text

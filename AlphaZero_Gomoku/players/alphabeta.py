@@ -32,16 +32,20 @@ class AlphaBetaPlayer(Player):
         self.completed_depth = 0
 
     def _check_deadline(self) -> None:
-        if self._deadline is not None and time.monotonic() >= self._deadline:
+        stop = getattr(self, "_gui_stop", None)
+        if (stop is not None and stop()) or (
+            self._deadline is not None and time.monotonic() >= self._deadline
+        ):
             raise TimeoutError("search deadline reached")
 
-    @staticmethod
-    def _score(board, player: int) -> int:
+    def _score(self, board, player: int) -> int:
+        self._check_deadline()
         occupied = [int(i) for i in range(SIZE * SIZE) if board.grid[i] != EMPTY]
         if not occupied:
             return 0
         candidates = set()
         for index in occupied:
+            self._check_deadline()
             r, c = divmod(index, SIZE)
             for dr in range(-4, 5):
                 for dc in range(-4, 5):
@@ -50,9 +54,11 @@ class AlphaBetaPlayer(Player):
                         candidates.add(rr * SIZE + cc)
         score = 0
         for move in candidates:
+            self._check_deadline()
             r, c = divmod(move, SIZE)
             score += sum(_PATTERN_VALUE.get(p.kind, 0) for p in find_patterns(board, r, c, player))
         return score
+
 
     def _evaluate(self, board, perspective: int) -> int:
         opponent = WHITE if perspective == BLACK else BLACK
@@ -101,11 +107,13 @@ class AlphaBetaPlayer(Player):
         self.nodes_visited = 0
         self.completed_depth = 0
         player = board.current_player
-        best_move = legal[0]
+        fallback = getattr(self, "_gui_fallback", divmod(legal[0], SIZE))
+        best_move = fallback[0] * SIZE + fallback[1]
         depth = self.depth if self._deadline is None else 1
         try:
             ordered = sorted(legal, key=lambda m: self._score_after(board, m, player), reverse=True)
-            best_move = ordered[0]
+            if not hasattr(self, "_gui_fallback"):
+                best_move = ordered[0]
             while True:
                 candidate, best_value = ordered[0], -math.inf
                 alpha, beta = -math.inf, math.inf
@@ -122,6 +130,9 @@ class AlphaBetaPlayer(Player):
                         alpha = max(alpha, best_value)
                 best_move = candidate
                 self.completed_depth = depth
+                publish = getattr(self, "_gui_publish", None)
+                if publish is not None:
+                    publish(divmod(candidate, SIZE))
                 if self._deadline is None or abs(best_value) >= _WIN or depth >= len(legal):
                     break
                 depth += 1

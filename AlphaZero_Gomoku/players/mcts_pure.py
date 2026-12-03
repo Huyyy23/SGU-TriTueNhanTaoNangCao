@@ -58,6 +58,27 @@ class MCTSPure(Player):
         self._deadline = None
         self.simulations_run = 0
         self.nodes_visited = 0
+    def _stop_requested(self) -> bool:
+        stop = getattr(self, "_gui_stop", None)
+        return (
+            (stop is not None and stop())
+            or (self._deadline is not None and time.monotonic() >= self._deadline)
+        )
+
+    def _publish(self, move: int) -> None:
+        publish = getattr(self, "_gui_publish", None)
+        if publish is not None:
+            publish(divmod(move, SIZE))
+
+    def _fallback(self, legal: list[int]) -> int:
+        row, col = getattr(self, "_gui_fallback", divmod(legal[0], SIZE))
+        return row * SIZE + col
+
+    def _counts(self, legal: list[int], root: _Node | None = None) -> list[tuple[int, int]]:
+        return [
+            (move, root.children[move].visits if root is not None and move in root.children else 0)
+            for move in legal
+        ]
 
     def select_move(self, board: Board) -> tuple[int, int]:
         move, _ = self.search(board)
@@ -71,16 +92,18 @@ class MCTSPure(Player):
         if not legal or self.rules.is_win(board):
             raise RuntimeError("MCTSPure asked to move on a terminal board")
 
+        fallback = self._fallback(legal)
         work = board.copy()
         mover = board.current_player
 
         for move in legal:
-            if self._deadline is not None and time.monotonic() >= self._deadline:
-                return legal[0], [(candidate, 0) for candidate in legal]
+            if self._stop_requested():
+                return fallback, self._counts(legal)
             work.play(*divmod(move, SIZE))
             won = self.rules.is_win(work) and int(work.grid[work.history[-1]]) == mover
             work.undo()
             if won:
+                self._publish(move)
                 return move, [(candidate, self.n_rollouts if candidate == move else 0) for candidate in legal]
 
         opponent = WHITE if mover == BLACK else BLACK
@@ -88,8 +111,8 @@ class MCTSPure(Player):
         opponent_board.current_player = opponent
         opponent_wins: set[int] = set()
         for move in self.rules.legal_moves(opponent_board):
-            if self._deadline is not None and time.monotonic() >= self._deadline:
-                return legal[0], [(candidate, 0) for candidate in legal]
+            if self._stop_requested():
+                return fallback, self._counts(legal)
             opponent_board.play(*divmod(move, SIZE))
             if self.rules.is_win(opponent_board):
                 opponent_wins.add(move)
@@ -97,18 +120,19 @@ class MCTSPure(Player):
         blocking_moves = [move for move in legal if move in opponent_wins]
         if blocking_moves:
             move = blocking_moves[0]
+            self._publish(move)
             return move, [(candidate, self.n_rollouts if candidate == move else 0) for candidate in legal]
 
         root = _Node(parent=None, move=-1, player_to_move=mover)
         root_history_len = len(work.history)
         while self._deadline is not None or self.simulations_run < self.n_rollouts:
-            if self._deadline is not None and time.monotonic() >= self._deadline:
+            if self._stop_requested():
                 break
             node = root
             path = [root]
             try:
                 while True:
-                    if self._deadline is not None and time.monotonic() >= self._deadline:
+                    if self._stop_requested():
                         raise TimeoutError("search deadline reached")
                     self.nodes_visited += 1
                     if self.rules.is_win(work):
@@ -133,17 +157,20 @@ class MCTSPure(Player):
                     node = child
                     path.append(node)
                 self.simulations_run += 1
+                if getattr(self, "_gui_publish", None) is not None:
+                    visited = [move for move in legal if move in root.children]
+                    if visited:
+                        self._publish(max(visited, key=lambda candidate: root.children[candidate].visits))
             except TimeoutError:
                 break
             finally:
                 while len(work.history) > root_history_len:
                     work.undo()
         visited = [move for move in legal if move in root.children]
-        best = max(visited, key=lambda move: root.children[move].visits) if visited else legal[0]
-        counts = [
-            (move, root.children[move].visits if move in root.children else 0)
-            for move in legal
-        ]
+        best = max(visited, key=lambda move: root.children[move].visits) if visited else fallback
+        counts = self._counts(legal, root)
+        if visited:
+            self._publish(best)
         return best, counts
 
     def _select_child(self, node: _Node) -> tuple[int, _Node]:
@@ -168,7 +195,7 @@ class MCTSPure(Player):
 
     def _rollout(self, board: Board) -> int:
         for _ in range(self.max_playouts):
-            if self._deadline is not None and time.monotonic() >= self._deadline:
+            if self._stop_requested():
                 raise TimeoutError("search deadline reached")
             self.nodes_visited += 1
             legal = self.rules.legal_moves(board)

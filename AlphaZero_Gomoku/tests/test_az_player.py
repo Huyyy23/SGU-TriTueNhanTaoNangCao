@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import numpy as np
+import torch
 import pytest
 
 from az.game_log import GameRecord
@@ -20,6 +21,28 @@ GATE_CHECKPOINT = Path("checkpoints/best.json")
 def tiny_checkpoint(path) -> str:
     save_checkpoint(AZNet(n_blocks=1, n_filters=8), path, meta={"rule_set": "normal"})
     return str(path)
+
+def test_cpu_fallback_warns_when_cuda_is_unavailable(tmp_path, monkeypatch):
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    with pytest.warns(RuntimeWarning, match="CUDA is unavailable"):
+        player = AZPlayer(tiny_checkpoint(tmp_path / "fallback.pt"), NormalRules())
+    assert next(player.model.parameters()).device.type == "cpu"
+
+
+def test_gui_search_never_exceeds_200_simulations(tmp_path):
+    threads = torch.get_num_threads()
+    torch.set_num_threads(1)
+    try:
+        rules = NormalRules()
+        player = AZPlayer(tiny_checkpoint(tmp_path / "limit.pt"), rules,
+                          cfg={"n_simulations": 205, "mcts_backend": "python"}, device="cpu")
+        player._gui_stop = lambda: False
+        player._gui_fallback = (0, 0)
+        move = player.select_move(Board())
+        assert player.simulations_run == 200
+        assert move[0] * SIZE + move[1] in rules.legal_moves(Board())
+    finally:
+        torch.set_num_threads(threads)
 
 
 class RandomOpponent:
