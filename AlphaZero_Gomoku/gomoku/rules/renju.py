@@ -233,20 +233,15 @@ class RenjuRules(Rules):
         grid: np.ndarray, r: int, c: int, dr: int, dc: int
     ) -> set[frozenset[tuple[int, int]]]:
         groups: set[frozenset[tuple[int, int]]] = set()
-        for start in range(-5, 1):
-            offsets = range(start, start + 6)
-            cells = [(r + offset * dr, c + offset * dc) for offset in offsets]
-            if any(
-                not (0 <= rr < SIZE and 0 <= cc < SIZE)
-                for rr, cc in cells
-            ):
+        for start in range(-4, 0):
+            first_r, first_c = r + start * dr, c + start * dc
+            last_r, last_c = first_r + 5 * dr, first_c + 5 * dc
+            if not (0 <= first_r < SIZE and 0 <= first_c < SIZE
+                    and 0 <= last_r < SIZE and 0 <= last_c < SIZE):
                 continue
-            if (
-                grid[cells[0]] != EMPTY
-                or grid[cells[-1]] != EMPTY
-                or any(grid[rr, cc] != BLACK for rr, cc in cells[1:-1])
-                or (r, c) not in cells[1:-1]
-            ):
+            if grid[first_r, first_c] != EMPTY or grid[last_r, last_c] != EMPTY:
                 continue
-            groups.add(frozenset(cells[1:-1]))
+            cells = tuple((first_r + i * dr, first_c + i * dc) for i in range(1, 5))
+            if all(grid[rr, cc] == BLACK for rr, cc in cells):
+                groups.add(frozenset(cells))
         return groups

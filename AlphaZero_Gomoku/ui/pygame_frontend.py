@@ -4,6 +4,7 @@ import queue
 import secrets
 import threading
 import time
+from numbers import Integral
 from pathlib import Path
 
 import pygame
@@ -59,6 +60,7 @@ class PygameFrontend:
         self._generation = 0
         self._results: queue.Queue = queue.Queue()
         self._worker_busy = False
+        self._turn = None
         self._checkpoint_focus: int | None = None
         self._text_input = ""
         self._rects: dict[str, pygame.Rect] = {}
@@ -115,6 +117,7 @@ class PygameFrontend:
         self._rects[key] = rect
 
     def _start_game(self):
+        self._stop_ai()
         self.rules = get_rules(self.ruleset)
         self.game_seed = (0 if self.spectator_mode == "deterministic" else secrets.randbits(63)) if self.mode == "ai-vs-ai" else 0
         agents = {}
@@ -130,19 +133,22 @@ class PygameFrontend:
                 if agent.startswith("az") and not Path(checkpoint).exists():
                     raise FileNotFoundError(f"AlphaZero checkpoint does not exist: {checkpoint}")
                 if agent.startswith("az"):
-                    from az.model import load_checkpoint
-
-                    _, checkpoint_meta = load_checkpoint(checkpoint, device="cpu")
-                    checkpoint_rules = checkpoint_meta.get("rule_set")
-                    if checkpoint_rules and checkpoint_rules != self.ruleset:
-                        raise ValueError(f"Checkpoint uses {checkpoint_rules} rules; selected rules are {self.ruleset}.")
+                    import torch
+                    if torch.get_num_threads() > 4:
+                        torch.set_num_threads(4)
                 agents[side] = create_player(
                     agent,
-                    self.rules,
+                    get_rules(self.ruleset),
                     checkpoint=checkpoint if agent.startswith("az") else None,
                     config=self.config or None,
                     seed=self.game_seed + side,
+                    time_budget_sec=1.0,
                 )
+                if agent.startswith("az"):
+                    player = getattr(agents[side], "base", agents[side])
+                    checkpoint_rules = player.checkpoint_meta.get("rule_set")
+                    if checkpoint_rules and checkpoint_rules != self.ruleset:
+                        raise ValueError(f"Checkpoint uses {checkpoint_rules} rules; selected rules are {self.ruleset}.")
         except ModuleNotFoundError as exc:
             dependency = exc.name or "unknown"
             self.message = f"Missing Python dependency '{dependency}' required by {agent}: install project requirements."
@@ -164,6 +170,7 @@ class PygameFrontend:
         self.page = "game"
 
     def _reset(self):
+        self._stop_ai()
         if self.mode == "ai-vs-ai":
             self._start_game()
             return
@@ -178,9 +185,10 @@ class PygameFrontend:
         self.last_search = (None, None)
         self._generation += 1
 
-    def _play_move(self, move, elapsed):
+    def _play_move(self, move, elapsed, legal=None):
         side = self.board.current_player
-        legal = self.rules.legal_moves(self.board)
+        if legal is None:
+            legal = self.rules.legal_moves(self.board)
         if not isinstance(move, tuple) or len(move) != 2:
             self.message = "Agent returned an invalid move"
             self.paused = True
@@ -202,6 +210,10 @@ class PygameFrontend:
             self.result = "Draw"
             self.paused = True
 
+    def _stop_ai(self):
+        if self._turn is not None:
+            self._turn["stop"].set()
+
     def _request_ai_move(self):
         if self._worker_busy or self.result is not None:
             return
@@ -211,18 +223,41 @@ class PygameFrontend:
             return
         snapshot = self.board.copy()
         generation = self._generation
+        started = time.monotonic()
+        turn = {"generation": generation, "side": side, "deadline": started + 1.0,
+                "stop": threading.Event(), "legal": None, "fallback": None,
+                "best": None, "applied": False}
+        self._turn = turn
         self._worker_busy = True
         self.thinking_side = side
-        self.thinking_since = time.perf_counter()
-        started = self.thinking_since
+        self.thinking_since = started
+
+        def stopped():
+            return turn["stop"].is_set() or time.monotonic() >= turn["deadline"]
+
+        def publish(move):
+            if (not stopped() and isinstance(move, tuple) and len(move) == 2
+                    and all(isinstance(value, Integral) and 0 <= value < SIZE for value in move)
+                    and move[0] * SIZE + move[1] in turn["legal"]):
+                turn["best"] = move
 
         def think():
             try:
-                move = player.select_move(snapshot)
-                payload = (generation, side, move, time.perf_counter() - started,
+                rules = getattr(player, "rules", self.rules)
+                legal = rules.legal_moves(snapshot)
+                if not legal:
+                    raise RuntimeError("No legal moves available")
+                turn["legal"] = set(legal)
+                turn["fallback"] = divmod(secrets.choice(legal), SIZE)
+                for target in (player, getattr(player, "base", player)):
+                    target._gui_stop = stopped
+                    target._gui_publish = publish
+                    target._gui_fallback = turn["fallback"]
+                move = turn["fallback"] if stopped() else player.select_move(snapshot)
+                payload = (generation, side, move, time.monotonic() - started,
                            getattr(player, "simulations_run", None), getattr(player, "nn_calls", None), None)
             except Exception as exc:
-                payload = (generation, side, None, time.perf_counter() - started,
+                payload = (generation, side, None, time.monotonic() - started,
                            None, None, str(exc))
             self._results.put(payload)
 
@@ -230,6 +265,7 @@ class PygameFrontend:
 
     def _event(self, event):
         if event.type == pygame.QUIT:
+            self._stop_ai()
             return False
         if event.type == pygame.KEYDOWN and self._checkpoint_focus is not None:
             if event.key == pygame.K_RETURN:
@@ -254,6 +290,7 @@ class PygameFrontend:
             elif event.key == pygame.K_r:
                 self._reset()
             elif event.key == pygame.K_ESCAPE:
+                self._stop_ai()
                 self._generation += 1
                 self.page = "menu"
             return True
@@ -312,6 +349,7 @@ class PygameFrontend:
                 self._start_game()
         elif self.page == "game":
             if self._rects.get("back") and self._rects["back"].collidepoint(pos):
+                self._stop_ai()
                 self._generation += 1
                 self.page = "menu"
             elif self._rects.get("reset") and self._rects["reset"].collidepoint(pos):
@@ -488,17 +526,38 @@ class PygameFrontend:
                     running = self._event(event) and running
                 while not self._results.empty():
                     generation, side, move, elapsed, sims, calls, error = self._results.get()
+                    turn = self._turn
                     self._worker_busy = False
+                    self._turn = None
                     self.thinking_side = None
                     if generation == self._generation and side == self.board.current_player:
-                        if error:
+                        if turn is not None and elapsed >= 1.0:
+                            move = turn["best"] or turn["fallback"]
+                        if turn is not None and (not isinstance(move, tuple) or len(move) != 2
+                                or not all(isinstance(value, Integral) and 0 <= value < SIZE for value in move)
+                                or move[0] * SIZE + move[1] not in turn["legal"]):
+                            move = turn["best"] or turn["fallback"]
+                        if move is None:
                             self.message = f"Agent error: {error}"
                             self.paused = True
                         else:
-                            self._play_move(move, elapsed)
+                            self._play_move(move, elapsed, turn["legal"] if turn else None)
                             self.last_search = (sims, calls)
                             last_move_time = time.perf_counter()
                         self.step_requested = False
+                turn = self._turn
+                if (turn is not None and not turn["applied"]
+                        and turn["generation"] == self._generation
+                        and time.monotonic() >= turn["deadline"]
+                        and turn["fallback"] is not None):
+                    turn["stop"].set()
+                    turn["applied"] = True
+                    self._generation += 1
+                    self._play_move(turn["best"] or turn["fallback"],
+                                    time.monotonic() - (turn["deadline"] - 1.0), turn["legal"])
+                    self.last_search = (None, None)
+                    self.step_requested = False
+                    last_move_time = time.perf_counter()
                 screen.fill(BG)
                 if self.page == "menu":
                     self._rects = {}
@@ -518,4 +577,5 @@ class PygameFrontend:
                 pygame.display.flip()
                 clock.tick(60)
         finally:
+            self._stop_ai()
             pygame.quit()

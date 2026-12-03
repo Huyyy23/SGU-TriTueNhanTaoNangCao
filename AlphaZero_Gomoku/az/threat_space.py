@@ -35,13 +35,14 @@ class ThreatSpaceSearcher:
         self.max_nodes = max_nodes
         self.time_limit_ms = time_limit_ms
 
-    def search(self, board, rules, player: int | None = None) -> ThreatResult:
+    def search(self, board, rules, player: int | None = None, stop=None) -> ThreatResult:
         if not (board.grid == 0).any():
             return ThreatResult(None, 0.0, 0, False, False)
         player = board.current_player if player is None else player
         self._board = board
         self._rules = rules
         self._player = player
+        self._stop = stop
         self._nodes = 0
         self._deadline = time.monotonic() + self.time_limit_ms / 1000.0
         self.triggered = False
@@ -55,10 +56,13 @@ class ThreatSpaceSearcher:
 
         return ThreatResult(move, value, self._nodes, self.triggered, self.limit_reached)
 
+    def _expired(self) -> bool:
+        return time.monotonic() >= self._deadline or (callable(self._stop) and self._stop())
+
     # -- search -----------------------------------------------------------
 
     def _attack(self, player: int) -> tuple[float, int | None]:
-        if self._nodes >= self.max_nodes or time.monotonic() >= self._deadline:
+        if self._nodes >= self.max_nodes or self._expired():
             raise _Budget
         self._nodes += 1
 
@@ -78,7 +82,7 @@ class ThreatSpaceSearcher:
 
         forcing = []
         for move in legal:
-            if time.monotonic() >= self._deadline:
+            if self._expired():
                 raise _Budget
             r, c = divmod(move, SIZE)
             fours = [p for p in find_patterns(self._board, r, c, player) if p.kind in ("open_four", "blocked_four")]
@@ -142,7 +146,7 @@ class ThreatSpaceSearcher:
         return None
 
     def _wins_after(self, move: int, player: int) -> bool:
-        if time.monotonic() >= self._deadline:
+        if self._expired():
             raise _Budget
         saved = self._place(move, player)
         try:
@@ -159,7 +163,6 @@ class ThreatSpaceSearcher:
     def _unplace(self, saved_player: int) -> None:
         self._board.undo()
         self._board.current_player = saved_player
-
 
 class ThreatSpaceAZPlayer(TacticalAZPlayer):
     """Tactical wrapper plus forced-threat search; both layers can be disabled."""
@@ -184,20 +187,22 @@ class ThreatSpaceAZPlayer(TacticalAZPlayer):
         return super().select_move(board)
 
     def _fallback_move(self, board) -> tuple[int, int]:
-        if self.threat_enabled and (self._deadline is None or time.monotonic() < self._deadline):
+        if self.threat_enabled and not self._gui_stopped() and (self._deadline is None or time.monotonic() < self._deadline):
             limit = self.searcher.time_limit_ms
             if self._deadline is not None:
                 self.searcher.time_limit_ms = min(limit, max(0.0, self._deadline - time.monotonic()) * 1000.0)
             try:
-                result = self.searcher.search(board, self.rules, board.current_player)
+                stop = getattr(self, "_gui_stop", None)
+                if stop is None:
+                    result = self.searcher.search(board, self.rules, board.current_player)
+                else:
+                    result = self.searcher.search(board, self.rules, board.current_player, stop=stop)
             finally:
                 self.searcher.time_limit_ms = limit
             self.nodes_visited += result.nodes
             self.last_threat_value = result.value
             if result.triggered:
                 self.activations += 1
-            if result.value > 0 and result.move is not None:
-                self.last_override_applied = True
-                self.last_override_reason = "threat_space"
-                return divmod(result.move, SIZE)
+            if result.value > 0 and result.move is not None and not self._gui_stopped():
+                return self._override(result.move, "threat_space")
         return super()._fallback_move(board)
